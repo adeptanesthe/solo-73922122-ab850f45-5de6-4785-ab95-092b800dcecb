@@ -204,6 +204,51 @@ button:hover, .button:hover { filter: brightness(1.08); }
   font-size: 15px;
 }
 
+.result-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.result-head h2 { margin: 0 0 12px; }
+
+.status-badge {
+  display: inline-block;
+  border-radius: 999px;
+  padding: 2px 12px;
+  font-size: 13px;
+  font-weight: 600;
+  margin-bottom: 12px;
+  border: 1px solid transparent;
+}
+
+.status-badge.is-current {
+  color: #0b5f2d;
+  background: #e6f5ec;
+  border-color: #bfe3cd;
+}
+
+.status-badge.is-stale {
+  color: #8a5a00;
+  background: #fff4dc;
+  border-color: #f0d9a8;
+}
+
+.status-note {
+  margin: -4px 0 14px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.result[data-status="stale"] .summary {
+  background: #fdf7ea;
+}
+
+.result[data-status="stale"] .status-note {
+  color: #8a5a00;
+}
+
 .no-trade {
   background: var(--danger-soft);
   border-radius: 9px;

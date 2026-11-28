@@ -10,19 +10,24 @@
 <main>
   <header>
     <h1>集合竞价试算</h1>
-    <p class="subtitle">录入昨收价与同一标的至多 {{ max_orders }} 笔限价单，试算可成交的开盘价、配对与余量。</p>
+    <p class="subtitle">录入昨收价与同一标的至多 {{ max_orders }} 笔限价单，试算可成交的开盘价、配对与余量。每个标签页各自保留最近一次成功试算。</p>
   </header>
 
   {% if errors %}
   <section class="errors" role="alert" aria-labelledby="errors-title">
-    <h2 id="errors-title">请先修正以下问题</h2>
+    <h2 id="errors-title">请先修正以下问题（草稿已保留，可继续修改）</h2>
     <ul>
       {% for error in errors %}<li>{{ error }}</li>{% endfor %}
     </ul>
+    {% if result %}
+    <p class="hint">下方仍是本标签页上一次成功试算的结果，供核对；修正后再试算。</p>
+    {% endif %}
   </section>
   {% endif %}
 
-  <form method="post" action="{{ url_for('index') }}" novalidate>
+  <form method="post" action="{{ url_for('index') }}" novalidate id="trial-form">
+    <input type="hidden" name="trial_state" id="trial_state" value="{{ trial_state_json }}">
+
     <section class="panel">
       <div class="field-inline">
         <label for="prev_close">昨收价（正整数）</label>
@@ -43,7 +48,7 @@
         <table class="entry-table">
           <thead>
             <tr>
-              <th scope="col">单号</th>
+              <th scope="col">草稿单号</th>
               <th scope="col">方向</th>
               <th scope="col">账户组</th>
               <th scope="col">报价</th>
@@ -82,133 +87,22 @@
           </tbody>
         </table>
       </div>
-      <p class="hint">单号按录入先后自动编排（忽略整行留空的表格行），用于结果中的成交与余量对照。</p>
+      <p class="hint">“草稿单号”只是当前表单的序号，会随空行增删实时重排；结果中的“原单号”来自那次试算的申报快照，两者含义不同。插入空行或给数字加前导零不会改变申报内容，可以继续沿用上次结果；一旦有效申报的顺序或内容变化，就需要重新试算。</p>
     </section>
 
     <div class="actions">
       <button type="submit">开始试算</button>
-      <a class="button secondary" href="{{ url_for('index') }}">清空</a>
+      <a class="button secondary" href="{{ url_for('index') }}">清空草稿</a>
     </div>
   </form>
 
-  {% if result %}
-  <section class="panel result" aria-labelledby="result-title">
-    <h2 id="result-title">试算结果</h2>
-
-    {% if result.no_trade %}
-    <p class="no-trade"><strong>无开盘成交。</strong>所有申报价均无法配出一手，各单余量保持原申报手数。</p>
-    {% else %}
-    <div class="summary">
-      <div><span class="label">昨收价</span><span class="value">{{ result.prev_close }}</span></div>
-      <div><span class="label">开盘价</span><span class="value strong">{{ result.opening_price }}</span></div>
-      <div><span class="label">成交总量</span><span class="value">{{ result.matched_lots }} 手</span></div>
-    </div>
-
-    <h3>配对成交</h3>
-    {% if result.trades %}
-    <div class="table-wrap">
-      <table>
-        <thead>
-          <tr>
-            <th scope="col">序号</th>
-            <th scope="col">买单</th>
-            <th scope="col">买账户组</th>
-            <th scope="col">买报价</th>
-            <th scope="col">卖单</th>
-            <th scope="col">卖账户组</th>
-            <th scope="col">卖报价</th>
-            <th scope="col">成交手数</th>
-          </tr>
-        </thead>
-        <tbody>
-          {% for trade in result.trades %}
-          {% set buy = order_by_id[trade.buy_order_id] %}
-          {% set sell = order_by_id[trade.sell_order_id] %}
-          <tr>
-            <td>{{ loop.index }}</td>
-            <td>#{{ buy.order_id }}</td>
-            <td>{{ buy.account_group }}</td>
-            <td>{{ buy.price }}</td>
-            <td>#{{ sell.order_id }}</td>
-            <td>{{ sell.account_group }}</td>
-            <td>{{ sell.price }}</td>
-            <td class="num">{{ trade.lots }}</td>
-          </tr>
-          {% endfor %}
-        </tbody>
-        <tfoot>
-          <tr>
-            <th scope="row" colspan="7">合计</th>
-            <td class="num">{{ result.matched_lots }}</td>
-          </tr>
-        </tfoot>
-      </table>
-    </div>
-    {% else %}
-    <p class="hint">没有成交。</p>
+  <div id="result-container" aria-live="polite"{% if not result %} hidden{% endif %}>
+    {% if result %}
+      {% include "_result.html" %}
     {% endif %}
-    {% endif %}
-
-    <h3>各单余量</h3>
-    <div class="table-wrap">
-      <table>
-        <thead>
-          <tr>
-            <th scope="col">单号</th>
-            <th scope="col">方向</th>
-            <th scope="col">账户组</th>
-            <th scope="col">报价</th>
-            <th scope="col">申报手数</th>
-            <th scope="col">成交手数</th>
-            <th scope="col">余量</th>
-          </tr>
-        </thead>
-        <tbody>
-          {% for item in result.allocations %}
-          {% set order = item.order %}
-          <tr>
-            <td>#{{ order.order_id }}</td>
-            <td>{{ order.side_label }}</td>
-            <td>{{ order.account_group }}</td>
-            <td>{{ order.price }}</td>
-            <td class="num">{{ order.lots }}</td>
-            <td class="num">{{ item.filled_lots }}</td>
-            <td class="num">{{ item.remaining_lots }}</td>
-          </tr>
-          {% endfor %}
-        </tbody>
-      </table>
-    </div>
-
-    <details class="candidates">
-      <summary>定价依据：各申报价的可配手数</summary>
-      <div class="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th scope="col">价格</th>
-              <th scope="col">可配手数</th>
-              <th scope="col">距昨收</th>
-              <th scope="col">结果</th>
-            </tr>
-          </thead>
-          <tbody>
-            {% for candidate in result.candidates %}
-            <tr class="{{ 'selected-row' if candidate.selected else '' }}">
-              <td>{{ candidate.price }}</td>
-              <td class="num">{{ candidate.matchable_lots }}</td>
-              <td class="num">{{ candidate.distance_to_prev_close }}</td>
-              <td>{{ '选中' if candidate.selected else '—' }}</td>
-            </tr>
-            {% endfor %}
-          </tbody>
-        </table>
-      </div>
-      <p class="hint">优先取可配手数最多的价格；并列取最接近昨收的；再并列取较低价。选定价格后，在保持该最大成交量的前提下，先买后卖、买价高/卖价低优先、同价按录入先后逐单尽量成交。</p>
-    </details>
-  </section>
-  {% endif %}
+  </div>
 </main>
+<script id="trial-state-data" type="application/json">{{ trial_state|tojson }}</script>
 <script src="{{ url_for('static', filename='app.js') }}" defer></script>
 </body>
 </html>
